@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>USD/BRL Live Signal</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { background:#111; color:#fff; font-family:Arial, sans-serif; text-align:center; margin:0; padding:20px; }
+    #signal-box { background:#222; padding:15px; border-radius:12px; box-shadow:0 0 15px rgba(0,0,0,0.5); }
+    #price { font-size:20px; margin:10px 0; }
+    #signal { font-size:22px; font-weight:bold; margin:10px 0; }
+    #countdown { margin-top:10px; color:#ccc; }
+    canvas { margin-top:15px; }
+  </style>
+</head>
+<body>
+  <div id="signal-box">
+    <h3>📊 USD/BRL Live Signal</h3>
+    <div id="price">Loading...</div>
+    <div id="signal">Analyzing...</div>
+    <p id="time"></p>
+    <div id="countdown"></div>
+    <canvas id="chart" width="100%" height="200"></canvas>
+  </div>
+
+  <script>
+    const API_KEY = "4FCR3P0ZX3O1SP11"; 
+    let refreshTime = 10;
+    let chart, prices = [], labels = [];
+
+    async function fetchSignal() {
+      try {
+        let url = `https://www.alphavantage.co/query?function=FX_INTRADAY&from_symbol=USD&to_symbol=BRL&interval=1min&apikey=${API_KEY}`;
+        let response = await fetch(url);
+        let data = await response.json();
+
+        let candles = data["Time Series FX (1min)"];
+        if(!candles){ 
+          document.getElementById("price").innerText = "⚠️ API Limit Reached / No Data!";
+          return;
+        }
+
+        let times = Object.keys(candles).sort().reverse();
+        let latest = candles[times[0]];
+        let previous = candles[times[1]];
+
+        let latestPrice = parseFloat(latest["4. close"]);
+        let open = parseFloat(latest["1. open"]);
+        let prevClose = parseFloat(previous["4. close"]);
+
+        document.getElementById("price").innerText = "💲 Price: " + latestPrice.toFixed(4);
+
+        let signal;
+        if (latestPrice > open && latestPrice > prevClose) {
+          signal = `<span style="color:#00ff00;">UP ⬆️</span>`;
+        } else if (latestPrice < open && latestPrice < prevClose) {
+          signal = `<span style="color:#ff3333;">DOWN ⬇️</span>`;
+        } else {
+          signal = `<span style="color:#ffcc00;">HOLD ⏸️</span>`;
+        }
+
+        document.getElementById("signal").innerHTML = "Signal: " + signal;
+        document.getElementById("time").innerText = "⏳ Last update: " + new Date().toLocaleTimeString();
+
+        prices.unshift(latestPrice);
+        labels.unshift(new Date().toLocaleTimeString());
+        if (prices.length > 15) { prices.pop(); labels.pop(); }
+
+        if (!chart) {
+          const ctx = document.getElementById('chart').getContext('2d');
+          chart = new Chart(ctx, {
+            type: 'line',
+            data: { labels: labels, datasets: [{ label: 'USD/BRL Price', data: prices, borderColor: '#00ffcc', backgroundColor: 'rgba(0,255,204,0.2)', tension: 0.3 }] },
+            options: { plugins:{legend:{labels:{color:'#fff'}}}, scales:{x:{ticks:{color:'#fff'}}, y:{ticks:{color:'#fff'}}}}
+          });
+        } else {
+          chart.data.labels = labels;
+          chart.data.datasets[0].data = prices;
+          chart.update();
+        }
+
+      } catch (error) {
+        document.getElementById("price").innerText = "⚠️ Error fetching data!";
+        console.error(error);
+      }
+    }
+
+    function startCountdown() {
+      let counter = refreshTime;
+      const interval = setInterval(() => {
+        document.getElementById("countdown").innerText = "🔄 Next update in " + counter + "s";
+        counter--;
+        if (counter < 0) {
+          clearInterval(interval);
+          fetchSignal();
+          startCountdown();
+        }
+      }, 1000);
+    }
+
+    fetchSignal();
+    startCountdown();
+  </script>
+</body>
+</html>
